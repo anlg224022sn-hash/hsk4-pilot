@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+body{font-family:Arial,sans-serif;background:#f4f8f6;color:#1d3b30;padding:24px;max-width:760px;margin:auto}
+button{background:#1f5e4a;color:#fff;border:0;border-radius:6px;padding:10px 16px;margin:6px 6px 6px 0;font-size:15px;cursor:pointer}
+.row{background:#fff;border:1px solid #cfe0d7;border-radius:8px;padding:12px 16px;margin:10px 0}
+.ok{color:#1f7a3a;font-weight:bold}.bad{color:#b3261e;font-weight:bold}
+#zh{font-size:22px;min-height:30px}
+</style></head><body>
+<h2>HSK4 – Trang thử kỹ thuật</h2>
+<div class="row"><b>1. Toàn màn hình</b><br><button onclick="fs()">Vào toàn màn hình</button> <span id="r1"></span></div>
+<div class="row"><b>2. Ghi âm 5 giây + lưu lên Drive</b><br><button onclick="rec()">Bắt đầu ghi âm</button> <span id="r2"></span><br><audio id="pl" controls style="display:none;margin-top:8px"></audio></div>
+<div class="row"><b>3. Nhận dạng giọng nói tiếng Trung</b><br><button onclick="asr()">Bắt đầu nói (10 giây)</button> <span id="r3"></span><div id="zh"></div></div>
+<div class="row"><b>4. Rời tab</b>: <span id="r4">0 lần</span></div>
+<div class="row"><b>5. Chặn sao chép / dán</b><br><p>请复制这句话试试：我们一起去爬长城吧。</p><textarea id="ta" rows="2" style="width:100%" placeholder="Thử dán vào đây"></textarea> <span id="r5"></span></div>
+<script>
+var API="https://script.google.com/macros/s/AKfycbwZjLOMLccCNZiXlzzXA6QVFywbGO-vGT0sNVbRRlYWSnerl2kDmy57J84fAwcFmIKVOQ/exec";
+var leave=0;
+function setR(id,t,ok){var e=document.getElementById(id);e.textContent=t;e.className=ok?'ok':'bad';}
+function fs(){var el=document.documentElement;
+ if(!el.requestFullscreen){setR('r1','Trình duyệt không hỗ trợ',false);return;}
+ el.requestFullscreen().then(function(){setR('r1','OK – đã vào toàn màn hình',true);}).catch(function(e){setR('r1','Lỗi: '+e.message,false);});}
+document.addEventListener('visibilitychange',function(){if(document.hidden){leave++;document.getElementById('r4').textContent=leave+' lần';}});
+['copy','cut','paste','contextmenu'].forEach(function(ev){document.addEventListener(ev,function(e){e.preventDefault();setR('r5','Đã chặn: '+ev,true);});});
+function rec(){
+ if(!navigator.mediaDevices){setR('r2','Không có mediaDevices',false);return;}
+ navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){
+  var mr=new MediaRecorder(st),ch=[];setR('r2','Đang ghi...',true);
+  mr.ondataavailable=function(e){ch.push(e.data);};
+  mr.onstop=function(){st.getTracks().forEach(function(t){t.stop();});
+   var b=new Blob(ch,{type:mr.mimeType});var p=document.getElementById('pl');p.src=URL.createObjectURL(b);p.style.display='block';
+   var fr=new FileReader();fr.onload=function(){var b64=fr.result.split(',')[1];setR('r2','Đang lưu lên Drive...',true);
+    fetch(API,{method:'POST',body:JSON.stringify({action:'audio',b64:b64,mime:mr.mimeType,name:'thu_'+Date.now()+'.webm'})}).then(function(x){return x.json();}).then(function(r){if(r.ok)setR('r2','OK – đã lưu lên Drive ('+Math.round(r.size/1024)+' KB, '+mr.mimeType+')',true);else setR('r2','Lỗi lưu: '+r.error,false);}).catch(function(e){setR('r2','Lỗi mạng: '+e.message,false);});};
+   fr.readAsDataURL(b);};
+  mr.start();setTimeout(function(){mr.stop();},5000);
+ }).catch(function(e){setR('r2','Lỗi micro: '+e.name+' '+e.message,false);});}
+function asr(){
+ var S=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!S){setR('r3','Không hỗ trợ nhận dạng',false);return;}
+ var r=new S();r.lang='zh-CN';r.continuous=true;r.interimResults=true;var fin='';
+ r.onresult=function(e){var it='';for(var i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)fin+=e.results[i][0].transcript;else it+=e.results[i][0].transcript;}
+  document.getElementById('zh').textContent=fin+it;};
+ r.onerror=function(e){setR('r3','Lỗi: '+e.error,false);};
+ r.onstart=function(){setR('r3','Đang nghe...',true);};
+ r.onend=function(){if(fin)setR('r3','OK – xong',true);};
+ r.start();setTimeout(function(){r.stop();},10000);}
+</script></body></html>
